@@ -1,0 +1,30 @@
+# Runtime & WebView2 cache
+.webview2_cache/
+
+# Personal wallpaper & local user state
+ui/wallpaper_blur.jpg
+widget_config.json
+widget.log
+history_archive.json
+token-dashboard.html
+
+# Local handoff / personal notes (never publish)
+HANDOFF.md
+
+# Temporary & atomic write artifacts
+*.tmp
+*.tmp.*
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

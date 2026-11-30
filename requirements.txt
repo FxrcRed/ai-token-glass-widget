@@ -1,0 +1,5 @@
+pywebview>=6.0
+pythonnet>=3.0
+pystray>=0.19
+Pillow>=10.0
+zstandard>=0.22; python_version < "3.14"
