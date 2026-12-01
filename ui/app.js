@@ -562,7 +562,8 @@
       let curY = padT + ch;
       const isToday = idx === last7.length - 1;
 
-      svg += `<g class="bar-hit" data-day="${d.day}">`;
+      const safeDay = escapeHtml(d.day);
+      svg += `<g class="bar-hit" data-day="${safeDay}">`;
       svg += `<rect class="bar-hl" x="${(padX + colW * idx + 2).toFixed(1)}" y="${padT}" width="${Math.max(4, colW - 4).toFixed(1)}" height="${ch}" rx="6" fill="var(--fg)" />`;
 
       for (const [val, col] of [
@@ -582,7 +583,7 @@
       if (d.total === 0) {
         svg += `<rect x="${x.toFixed(1)}" y="${(padT + ch - 2.5).toFixed(1)}" width="${barW.toFixed(1)}" height="2.5" rx="1.2" fill="var(--track-bg)" />`;
       }
-      svg += `<text x="${center.toFixed(1)}" y="${H - 3}" text-anchor="middle" font-size="11" fill="${isToday ? "var(--fg)" : "var(--muted)"}" font-weight="${isToday ? "700" : "500"}">${isToday ? "今日" : d.day.slice(8) + "日"}</text>`;
+      svg += `<text x="${center.toFixed(1)}" y="${H - 3}" text-anchor="middle" font-size="11" fill="${isToday ? "var(--fg)" : "var(--muted)"}" font-weight="${isToday ? "700" : "500"}">${isToday ? "今日" : escapeHtml(d.day.slice(8)) + "日"}</text>`;
       svg += `</g>`;
     });
     svg += `</svg>`;
@@ -803,7 +804,8 @@
       let curY = padT + ch;
       const isSel = v.day === selExpDay;
 
-      svg += `<g class="bar-hit" data-day="${v.day}" data-sel="${isSel}">`;
+      const safeDay = escapeHtml(v.day);
+      svg += `<g class="bar-hit" data-day="${safeDay}" data-sel="${isSel}">`;
       svg += `<rect class="bar-hl" x="${(padL + colW * i + 1).toFixed(1)}" y="${padT}" width="${Math.max(2, colW - 2).toFixed(1)}" height="${ch}" rx="4" fill="var(--fg)" />`;
       for (const [val, col] of [
         [v.cc, "var(--cc)"],
@@ -820,7 +822,7 @@
         }
       }
       if (i % labelStep === 0 || i === vals.length - 1) {
-        svg += `<text x="${center.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="11" fill="${isSel ? "var(--fg)" : "var(--muted)"}" font-weight="${isSel ? "700" : "400"}">${v.day.slice(5)}</text>`;
+        svg += `<text x="${center.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="11" fill="${isSel ? "var(--fg)" : "var(--muted)"}" font-weight="${isSel ? "700" : "400"}">${escapeHtml(v.day.slice(5))}</text>`;
       }
       svg += `</g>`;
     });

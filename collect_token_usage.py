@@ -246,43 +246,42 @@ def _parse_claude_file(path):
     records = {}
     unkeyed = []
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                if '"usage"' not in line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except Exception:
-                    continue
-                if not isinstance(obj, dict):
-                    continue
-                msg = obj.get("message")
-                if not isinstance(msg, dict):
-                    continue
-                usage = msg.get("usage")
-                if not isinstance(usage, dict):
-                    continue
-                inp = _safe_int(usage.get("input_tokens"))
-                cw = _safe_int(usage.get("cache_creation_input_tokens"))
-                cr = _safe_int(usage.get("cache_read_input_tokens"))
-                out = _safe_int(usage.get("output_tokens"))
-                if not (inp or cw or cr or out):
-                    continue
-                model = str(msg.get("model") or "unknown")
-                ts = obj.get("timestamp") or ""
-                mid = msg.get("id")
-                rid = obj.get("requestId")
-                rec = (inp, cw, cr, out, model, ts)
-                if mid or rid:
-                    key = (str(rid or ""), str(mid or ""))
-                    prev = records.get(key)
-                    if prev is None or (
-                        out >= prev[3]
-                        and (inp + cw + cr + out) >= (prev[0] + prev[1] + prev[2] + prev[3])
-                    ):
-                        records[key] = rec
-                else:
-                    unkeyed.append(rec)
+        for line in _iter_session_lines(path):
+            if '"usage"' not in line:
+                continue
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            msg = obj.get("message")
+            if not isinstance(msg, dict):
+                continue
+            usage = msg.get("usage")
+            if not isinstance(usage, dict):
+                continue
+            inp = _safe_int(usage.get("input_tokens"))
+            cw = _safe_int(usage.get("cache_creation_input_tokens"))
+            cr = _safe_int(usage.get("cache_read_input_tokens"))
+            out = _safe_int(usage.get("output_tokens"))
+            if not (inp or cw or cr or out):
+                continue
+            model = str(msg.get("model") or "unknown")
+            ts = obj.get("timestamp") or ""
+            mid = msg.get("id")
+            rid = obj.get("requestId")
+            rec = (inp, cw, cr, out, model, ts)
+            if mid or rid:
+                key = (str(rid or ""), str(mid or ""))
+                prev = records.get(key)
+                if prev is None or (
+                    out >= prev[3]
+                    and (inp + cw + cr + out) >= (prev[0] + prev[1] + prev[2] + prev[3])
+                ):
+                    records[key] = rec
+            else:
+                unkeyed.append(rec)
     except Exception:
         return {}, {}, 0, False
 
@@ -353,63 +352,62 @@ def _parse_codex_jsonl_file(rpath, fallback_ts=None):
     tot_added = 0
     found = False
     try:
-        with open(rpath, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                if '"turn_context"' in line or '"session_meta"' in line:
-                    try:
-                        obj = json.loads(line)
-                        if isinstance(obj, dict):
-                            payload_m = obj.get("payload")
-                            m = payload_m.get("model") if isinstance(payload_m, dict) else None
-                            if m:
-                                cur_model = str(m)
-                    except Exception:
-                        pass
-                if '"token_count"' not in line:
-                    continue
+        for line in _iter_session_lines(rpath):
+            if '"turn_context"' in line or '"session_meta"' in line:
                 try:
                     obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        payload_m = obj.get("payload")
+                        m = payload_m.get("model") if isinstance(payload_m, dict) else None
+                        if m:
+                            cur_model = str(m)
                 except Exception:
+                    pass
+            if '"token_count"' not in line:
+                continue
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            payload = obj.get("payload")
+            if not isinstance(payload, dict) or payload.get("type") != "token_count":
+                continue
+            info = payload.get("info")
+            tu = info.get("total_token_usage") if isinstance(info, dict) else None
+            if not isinstance(tu, dict):
+                continue
+            t_in = _safe_int(tu.get("input_tokens"))
+            t_cac = _safe_int(tu.get("cached_input_tokens"))
+            t_cw = _safe_int(tu.get("cache_write_input_tokens"))
+            t_out = _safe_int(tu.get("output_tokens"))
+            t_tot = _safe_int(tu.get("total_tokens")) or (t_in + t_out)
+            cur = (t_in, t_cac, t_cw, t_out, t_tot)
+            if prev is None:
+                d_in, d_cac, d_cw, d_out, d_tot = cur
+            else:
+                if cur == prev:
                     continue
-                if not isinstance(obj, dict):
-                    continue
-                payload = obj.get("payload")
-                if not isinstance(payload, dict) or payload.get("type") != "token_count":
-                    continue
-                info = payload.get("info")
-                tu = info.get("total_token_usage") if isinstance(info, dict) else None
-                if not isinstance(tu, dict):
-                    continue
-                t_in = _safe_int(tu.get("input_tokens"))
-                t_cac = _safe_int(tu.get("cached_input_tokens"))
-                t_cw = _safe_int(tu.get("cache_write_input_tokens"))
-                t_out = _safe_int(tu.get("output_tokens"))
-                t_tot = _safe_int(tu.get("total_tokens")) or (t_in + t_out)
-                cur = (t_in, t_cac, t_cw, t_out, t_tot)
-                if prev is None:
-                    d_in, d_cac, d_cw, d_out, d_tot = cur
-                else:
-                    if cur == prev:
-                        continue
-                    d_in = max(0, t_in - prev[0])
-                    d_cac = max(0, t_cac - prev[1])
-                    d_cw = max(0, t_cw - prev[2])
-                    d_out = max(0, t_out - prev[3])
-                    d_tot = max(0, t_tot - prev[4])
-                prev = cur
-                if not d_tot:
-                    continue
-                found = True
-                tot_added += d_tot
-                d = to_local_day(obj.get("timestamp")) or to_local_day(fallback_ts)
-                if d:
-                    b = days[d]
-                    b["total"] += d_tot
-                    b["cache_read"] += d_cac
-                    b["cache_write"] += d_cw
-                    b["new_in"] += max(0, d_in - d_cac)
-                    b["out"] += d_out
-                    b["has_detail"] = True
+                d_in = max(0, t_in - prev[0])
+                d_cac = max(0, t_cac - prev[1])
+                d_cw = max(0, t_cw - prev[2])
+                d_out = max(0, t_out - prev[3])
+                d_tot = max(0, t_tot - prev[4])
+            prev = cur
+            if not d_tot:
+                continue
+            found = True
+            tot_added += d_tot
+            d = to_local_day(obj.get("timestamp")) or to_local_day(fallback_ts)
+            if d:
+                b = days[d]
+                b["total"] += d_tot
+                b["cache_read"] += d_cac
+                b["cache_write"] += d_cw
+                b["new_in"] += max(0, d_in - d_cac)
+                b["out"] += d_out
+                b["has_detail"] = True
     except Exception:
         return {}, 0, cur_model, False, False
     return dict(days), tot_added, cur_model, found, True
@@ -526,33 +524,32 @@ def _parse_antigravity_file(path):
     models = defaultdict(int)
     steps = 0
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                if "input_tokens" not in line and "output_tokens" not in line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except Exception:
-                    continue
-                if not isinstance(obj, dict):
-                    continue
-                inp = _safe_int(obj.get("input_tokens"))
-                cac = _safe_int(obj.get("cache_read_tokens"))
-                out = _safe_int(obj.get("output_tokens"))
-                if not (inp or cac or out):
-                    continue
-                steps += 1
-                tot = inp + cac + out
-                m = str(obj.get("model") or "unknown")
-                models[m] += tot
-                d = to_local_day(obj.get("created_at"))
-                if d:
-                    b = days[d]
-                    b["total"] += tot
-                    b["cache_read"] += cac
-                    b["new_in"] += inp
-                    b["out"] += out
-                    b["has_detail"] = True
+        for line in _iter_session_lines(path):
+            if "input_tokens" not in line and "output_tokens" not in line:
+                continue
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            inp = _safe_int(obj.get("input_tokens"))
+            cac = _safe_int(obj.get("cache_read_tokens"))
+            out = _safe_int(obj.get("output_tokens"))
+            if not (inp or cac or out):
+                continue
+            steps += 1
+            tot = inp + cac + out
+            m = str(obj.get("model") or "unknown")
+            models[m] += tot
+            d = to_local_day(obj.get("created_at"))
+            if d:
+                b = days[d]
+                b["total"] += tot
+                b["cache_read"] += cac
+                b["new_in"] += inp
+                b["out"] += out
+                b["has_detail"] = True
     except Exception:
         return {}, {}, 0, False
     return dict(days), dict(models), steps, True
@@ -726,6 +723,8 @@ def collect_deepseek(dsh_dir, cache=None):
                 continue
             p = os.path.join(proj_dir, fn)
             try:
+                if os.path.getsize(p) > MAX_DECOMPRESSED_BYTES:
+                    continue
                 with open(p, "r", encoding="utf-8", errors="ignore") as f:
                     obj = json.load(f)
                 if not isinstance(obj, dict):
@@ -1022,6 +1021,10 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
+  />
   <title>AI Token 用量看板 · Codex / Antigravity / DeepSeek Harness</title>
   <style>
     :root {
